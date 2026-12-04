@@ -224,6 +224,41 @@ test("岩块公平性：不落在蛇头正前方 4 格走廊内", () => {
   }
 });
 
+test("岩块公平性：已按下、还在队列里的转向方向也留出 4 格走廊", () => {
+  const r = rng(21);
+  for (let k = 0; k < 300; k++) {
+    const st = Core.createState("normal", r);
+    place(st, [10, 10], 1);
+    st.queue = [k % 2 ? 0 : 2]; // 玩家刚按了上或下，下一步才执行
+    Core.spawnObstacles(st, 2, r);
+    const q = st.queue[0], dy = Core.DIRS[q][1];
+    for (const [x, y] of st.obstacles) {
+      const ahead = (y - 10) * dy, side = Math.abs(x - 10);
+      assert.ok(!(ahead > 0 && ahead <= 4 && side <= 1), `转向后贴脸 (${x},${y})`);
+    }
+  }
+});
+
+test("岩块不把任何格子围成死胡同（出口 ≤ 1）", () => {
+  const r = rng(22);
+  const st = Core.createState("hard", r);
+  for (let k = 0; k < 40; k++) Core.spawnObstacles(st, 2, r);
+  assert.ok(st.obstacles.length >= 40, "应能放下足够多的岩块");
+  for (let y = 0; y < Core.ROWS; y++) for (let x = 0; x < Core.COLS; x++) {
+    if (st.obstacles.some(o => o[0] === x && o[1] === y)) continue;
+    assert.ok(Core.exits(st, x, y) >= 2, `(${x},${y}) 只剩 ${Core.exits(st, x, y)} 个出口`);
+  }
+});
+
+test("果实不刷在死胡同里（吃下去只能掉头咬颈）", () => {
+  const st = Core.createState("normal", rng(23));
+  place(st, [10, 10], 1);
+  st.obstacles = [[1, 0]]; // (0,0) 只剩向下一个出口
+  Core.spawnFood(st, () => 0); // rng 恒为 0 → 取候选里的第一个；修复前就是 (0,0)
+  assert.notDeepStrictEqual(st.food, [0, 0]);
+  assert.ok(Core.exits(st, st.food[0], st.food[1]) >= 2);
+});
+
 console.log("== 通关与演示 ==");
 test("棋盘无空格时吃下最后一颗 → win", () => {
   const st = Core.createState("normal", rng(19));
@@ -253,6 +288,36 @@ test("autopilot 演示蛇：500 步内存活率与吃果实", () => {
     Core.expireBonus(st, st.stepMs);
   }
   assert.ok(st.fruits > fruits0, "演示蛇 500 步内应至少吃到果实");
+});
+
+test("autopilot 能吃到角上的果实（一步贪心会绕开它、原地转圈）", () => {
+  const run = pick => {
+    const st = Core.createState("normal", rng(24));
+    place(st, [3, 1], 3, [[3, 1], [4, 1], [5, 1]]);
+    st.food = [0, 0];
+    for (let i = 0; i < 200 && st.alive && st.fruits === 0; i++) {
+      const d = pick(st); if (d !== null) st.dir = d;
+      Core.step(st, () => 0.5);
+    }
+    return st;
+  };
+  assert.strictEqual(run(Core.autopilotDir).fruits, 1, "BFS 演示蛇应吃到角上的果实");
+  const g = run(Core.greedyDir);
+  assert.ok(g.alive && g.fruits === 0, "对照：一步贪心 200 步仍活着却吃不到");
+});
+
+test("autopilot 长局不停滞：3000 步内最后 1000 步仍在进食或已结束", () => {
+  for (let seed = 30; seed < 40; seed++) {
+    const r = rng(seed);
+    const st = Core.createState("normal", r);
+    let last = 0, i = 0;
+    for (; i < 3000 && st.alive; i++) {
+      const d = Core.autopilotDir(st); if (d !== null) st.dir = d;
+      if (Core.step(st, r).some(e => e.t === "eat")) last = i;
+      Core.expireBonus(st, st.stepMs);
+    }
+    assert.ok(!st.alive || i - last < 1000, `种子 ${seed}：${i - last} 步没吃到果实`);
+  }
 });
 
 console.log(`\n${passed} 个测试通过${process.exitCode ? "（存在失败）" : "，全部通过"}`);

@@ -17,7 +17,8 @@ let overToken = 0, demoResetTimer = 0;
 /* ---------- HUD / 横幅 ---------- */
 function syncHud() {
   $("stScore").querySelector(".n").textContent = st.score;
-  $("stBest").querySelector(".n").textContent = Math.max(best, st.score);
+  // 标题页的演示蛇不是玩家在玩，它的得分不能算进"最佳"
+  $("stBest").querySelector(".n").textContent = state === "menu" ? best : Math.max(best, st.score);
   $("stLevel").querySelector(".n").textContent = st.level;
   $("stLen").querySelector(".n").textContent = st.snake.length;
 }
@@ -95,9 +96,11 @@ function consume(ev) {
       renderer.addShake(6);
       if (state === "play") { audio.bonus(); flashStat("stScore"); }
     } else if (e.t === "level") {
-      showBanner("LEVEL " + e.level, "速度提升" + (e.rocks ? " · 岩块出现" : ""));
-      renderer.addShake(5);
-      if (state === "play") { audio.level(); flashStat("stLevel"); }
+      if (state === "play") {
+        showBanner("LEVEL " + e.level, "速度提升" + (e.rocks ? " · 岩块出现" : ""));
+        renderer.addShake(5);
+        audio.level(); flashStat("stLevel");
+      }
     } else if (e.t === "die") {
       if (state === "menu") demoResetTimer = 600;
       else endRun(false);
